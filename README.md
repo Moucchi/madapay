@@ -7,13 +7,7 @@ Stack — Java 25 (Eclipse Temurin), Spring Boot 4.2.0, Gradle 9.9.2 et PostgreS
 
 #### Si `.env` est absent
 
-Sous Windows, dans PowerShell :
-
-```powershell
-Copy-Item .env.example .env 
-```
-
-Linux/MacOS :
+Linux/MacOS/PowerShell :
 ```sh
 cp .env.example .env
 ```
@@ -35,7 +29,7 @@ try {
 Sous macOS ou Linux, avec Docker :
 
 ```sh
-docker run --rm --entrypoint sh postgres:17 -c 'head -c 32 /dev/urandom | base64'
+head -c 32 /dev/urandom | base64
 ```
 
 Copiez la valeur affichée dans `.env`, après `JWT_SECRET=`.
@@ -65,6 +59,6 @@ docker compose exec postgres psql -U madapay -d madapay -c "SELECT count(*) FROM
 ### 5. Arrêter et relancer
 
 ```sh
-docker compose stop
-docker compose start
+docker compose down -v
+docker compose up -d
 ```
