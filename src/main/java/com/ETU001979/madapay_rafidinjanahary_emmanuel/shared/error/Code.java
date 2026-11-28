@@ -12,6 +12,8 @@ public enum Code {
     PLAFOND_DEPASSE("Plafond journalier dépassé", "plafond-depasse"),
     MONTANT_TROP_FAIBLE("Montant trop faible", "montant-trop-faible"),
     TRANSFERT_NON_ANNULABLE("Transfert non annulable", "transfert-non-annulable"),
+    CODE_RETRAIT_EXPIRE("Code de retrait expiré", "code-retrait-expire"),
+    CODE_RETRAIT_DEJA_UTILISE("Code de retrait déjà utilisé", "code-retrait-deja-utilise"),
     LIMITE_DEBIT("Trop de requêtes", "limite-debit"),
     ERREUR_INATTENDUE("Erreur inattendue", "erreur-inattendue");
 

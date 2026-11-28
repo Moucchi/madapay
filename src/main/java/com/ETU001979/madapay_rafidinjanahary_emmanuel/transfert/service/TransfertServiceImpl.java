@@ -4,11 +4,11 @@ import com.ETU001979.madapay_rafidinjanahary_emmanuel.beneficiaire.service.Benef
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.compte.exception.SoldeInsuffisantException;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.compte.model.Compte;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.compte.service.CompteService;
+import com.ETU001979.madapay_rafidinjanahary_emmanuel.compte.service.PlafondJournalier;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.config.MadapayProperties;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.shared.validation.PreconditionVersion;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.dto.TransfertCreationRequest;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.exception.MontantTropFaibleException;
-import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.exception.PlafondDepasseException;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.exception.TransfertIntrouvableException;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.exception.TransfertNonAnnulableException;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.model.Transfert;
@@ -19,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
@@ -32,19 +31,22 @@ public class TransfertServiceImpl implements TransfertService {
     private final FraisCalculator fraisCalculator;
     private final MadapayProperties.RegleTransfert regles;
     private final Clock clock;
+    private final PlafondJournalier plafond;
 
     public TransfertServiceImpl(TransfertRepository repository,
                                 CompteService compteService,
                                 BeneficiaireService beneficiaireService,
                                 FraisCalculator fraisCalculator,
                                 MadapayProperties properties,
-                                Clock clock) {
+                                Clock clock,
+                                PlafondJournalier plafond) {
         this.repository = repository;
         this.compteService = compteService;
         this.beneficiaireService = beneficiaireService;
         this.fraisCalculator = fraisCalculator;
         this.regles = properties.transfert();
         this.clock = clock;
+        this.plafond = plafond;
     }
 
     @Override
@@ -60,7 +62,7 @@ public class TransfertServiceImpl implements TransfertService {
         }
         Compte compte = compteService.lire(compteId);
         Instant maintenant = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        verifierPlafondJournalier(compte, montant, maintenant);
+        plafond.verifier(compte, montant, maintenant);
 
         long frais = fraisCalculator.calculer(montant);
         long totalDebite = montant + frais;
@@ -114,15 +116,4 @@ public class TransfertServiceImpl implements TransfertService {
         return repository.findById(id).orElseThrow(() -> new TransfertIntrouvableException(id));
     }
 
-    private void verifierPlafondJournalier(Compte compte, long montant, Instant maintenant) {
-        LocalDate aujourdhui = LocalDate.ofInstant(maintenant, clock.getZone());
-        long dejaTransfere = repository.findAllByCompteSourceId(compte.getId()).stream()
-                .filter(Transfert::comptePourLePlafond)
-                .filter(t -> LocalDate.ofInstant(t.getCreeLe(), clock.getZone()).equals(aujourdhui))
-                .mapToLong(Transfert::getMontant)
-                .sum();
-        if (montant > compte.getPlafondJournalier() - dejaTransfere) {
-            throw new PlafondDepasseException(dejaTransfere, montant, compte.getPlafondJournalier());
-        }
-    }
 }

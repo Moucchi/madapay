@@ -3,6 +3,8 @@ package com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.service;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.beneficiaire.service.BeneficiaireService;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.compte.model.Compte;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.compte.service.CompteService;
+import com.ETU001979.madapay_rafidinjanahary_emmanuel.compte.service.PlafondJournalier;
+import com.ETU001979.madapay_rafidinjanahary_emmanuel.retrait.RetraitRepository;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.config.MadapayProperties;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.dto.TransfertCreationRequest;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.exception.PlafondDepasseException;
@@ -40,10 +42,11 @@ class TransfertServiceTests {
     private final TransfertRepository repository = mock(TransfertRepository.class);
     private final CompteService comptes = mock(CompteService.class);
     private final FraisCalculator frais = mock(FraisCalculator.class);
+    private final Clock clock = Clock.fixed(MAINTENANT, ZoneOffset.UTC);
     private final TransfertService service = new TransfertServiceImpl(
             repository, comptes, mock(BeneficiaireService.class), frais,
             new MadapayProperties(null, null, new MadapayProperties.RegleTransfert(100, FENETRE, null)),
-            Clock.fixed(MAINTENANT, ZoneOffset.UTC));
+            clock, new PlafondJournalier(repository, mock(RetraitRepository.class), clock));
 
     @Test
     void accepteLePlafondExactHorsFraisEtRefuseToutDepassementSansDebit() {

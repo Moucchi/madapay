@@ -21,4 +21,8 @@ Le plafond journalier est de **2 000 000 Ar** pour tous les comptes.
 ## Repartir d'une base neuve
 
 Certaines règles consomment des ressources durables (plafond journalier, historique, soldes).
-Avant une exécution complète de la suite de conformité, redémarrez votre API : elle recharge `seed.json` en mémoire au démarrage.
+Avant une exécution complète de la suite de conformité, redémarrez l'API sur une base neuve :
+
+```bash
+docker compose down -v && docker compose up -d
+```
