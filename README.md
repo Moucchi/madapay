@@ -2,6 +2,7 @@
 ## Stack
 Stack — Java 25 (Eclipse Temurin), Spring Boot 4.2.0, Gradle 9.9.2 et PostgreSQL 17 avec Docker Compose.
 ## Démarrage
+Toutes les commandes suivantes sont à exécuter dans le dossier `madapay/` du projet.
 
 ### 1. Préparer le fichier `.env`
 
