@@ -33,6 +33,12 @@ public class ApiExceptionHandler {
     }
 
 
+    @ExceptionHandler(Exception.class)
+    public ProblemDetail erreurInattendue(Exception e, HttpServletRequest req) {
+        return probleme(HttpStatus.INTERNAL_SERVER_ERROR, Code.ERREUR_INATTENDUE,
+                "Une erreur inattendue est survenue. Veuillez réessayer plus tard.", req, null);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ProblemDetail champsInvalides(MethodArgumentNotValidException e, HttpServletRequest req) {
         List<Erreur> erreurs = e.getBindingResult().getFieldErrors().stream()

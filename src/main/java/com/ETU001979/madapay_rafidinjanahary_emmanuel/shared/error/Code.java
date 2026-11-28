@@ -12,7 +12,8 @@ public enum Code {
     PLAFOND_DEPASSE("Plafond journalier dépassé", "plafond-depasse"),
     MONTANT_TROP_FAIBLE("Montant trop faible", "montant-trop-faible"),
     TRANSFERT_NON_ANNULABLE("Transfert non annulable", "transfert-non-annulable"),
-    LIMITE_DEBIT("Trop de requêtes", "limite-debit");
+    LIMITE_DEBIT("Trop de requêtes", "limite-debit"),
+    ERREUR_INATTENDUE("Erreur inattendue", "erreur-inattendue");
 
     private final String titre;
     private final String slug;
