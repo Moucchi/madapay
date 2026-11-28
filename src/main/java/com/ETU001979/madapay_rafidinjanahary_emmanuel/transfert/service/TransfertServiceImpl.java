@@ -15,13 +15,13 @@ import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.model.Transfert;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.model.TransfertStatut;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.repository.TransfertRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Map;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class TransfertServiceImpl implements TransfertService {
@@ -32,8 +32,6 @@ public class TransfertServiceImpl implements TransfertService {
     private final FraisCalculator fraisCalculator;
     private final MadapayProperties.RegleTransfert regles;
     private final Clock clock;
-
-    private final Map<UUID, Object> verrous = new ConcurrentHashMap<>();
 
     public TransfertServiceImpl(TransfertRepository repository,
                                 CompteService compteService,
@@ -50,38 +48,38 @@ public class TransfertServiceImpl implements TransfertService {
     }
 
     @Override
+    @Transactional
     public Transfert creer(TransfertCreationRequest requete) {
         UUID compteId = requete.getCompteSourceId();
-        Compte compte = compteService.lire(compteId);
+        compteService.verrouiller(compteId);
         beneficiaireService.lire(compteId, requete.getBeneficiaireId());
 
         long montant = requete.getMontant();
         if (montant < regles.montantMin()) {
             throw new MontantTropFaibleException(montant, regles.montantMin());
         }
-        synchronized (verrous.computeIfAbsent(compteId, id -> new Object())) {
-            Instant maintenant = clock.instant();
-            verifierPlafondJournalier(compte, montant, maintenant);
+        Compte compte = compteService.lire(compteId);
+        Instant maintenant = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        verifierPlafondJournalier(compte, montant, maintenant);
 
-            long frais = fraisCalculator.calculer(montant);
-            long totalDebite = montant + frais;
-            if (!compte.peutDebiter(totalDebite)) {
-                throw new SoldeInsuffisantException(compte.getSolde(), totalDebite);
-            }
-
-            compteService.debiter(compteId, totalDebite);
-            return repository.save(Transfert.builder()
-                    .id(UUID.randomUUID())
-                    .compteSourceId(compteId)
-                    .beneficiaireId(requete.getBeneficiaireId())
-                    .montant(montant)
-                    .frais(frais)
-                    .totalDebite(totalDebite)
-                    .motif(requete.getMotif())
-                    .statut(TransfertStatut.EN_ATTENTE)
-                    .creeLe(maintenant)
-                    .build());
+        long frais = fraisCalculator.calculer(montant);
+        long totalDebite = montant + frais;
+        if (!compte.peutDebiter(totalDebite)) {
+            throw new SoldeInsuffisantException(compte.getSolde(), totalDebite);
         }
+
+        compteService.debiter(compteId, totalDebite);
+        return repository.save(Transfert.builder()
+                .id(UUID.randomUUID())
+                .compteSourceId(compteId)
+                .beneficiaireId(requete.getBeneficiaireId())
+                .montant(montant)
+                .frais(frais)
+                .totalDebite(totalDebite)
+                .motif(requete.getMotif())
+                .statut(TransfertStatut.EN_ATTENTE)
+                .creeLe(maintenant)
+                .build());
     }
 
     @Override
@@ -93,25 +91,23 @@ public class TransfertServiceImpl implements TransfertService {
     }
 
     @Override
+    @Transactional
     public Transfert annuler(UUID id, String raison, String ifMatch) {
-        UUID compteId = trouver(id).getCompteSourceId();
-        synchronized (verrous.computeIfAbsent(compteId, cle -> new Object())) {
-            Transfert transfert = trouver(id);
-            Instant maintenant = clock.instant();
-            TransfertStatut statut = transfert.statutA(maintenant, regles.fenetreAnnulation());
-            PreconditionVersion.verifierIfMatch(ifMatch, transfert.version(statut));
-            if (statut != TransfertStatut.EN_ATTENTE) {
-                throw new TransfertNonAnnulableException(id, statut);
-            }
-
-            Transfert annule = transfert.toBuilder()
-                    .statut(TransfertStatut.ANNULEE)
-                    .misAJourLe(maintenant)
-                    .raisonAnnulation(raison)
-                    .build();
-            compteService.crediter(compteId, transfert.getTotalDebite());
-            return repository.save(annule);
+        UUID compteId = repository.findCompteSourceId(id).orElseThrow(() -> new TransfertIntrouvableException(id));
+        compteService.verrouiller(compteId);
+        Transfert transfert = trouver(id);
+        Instant maintenant = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        TransfertStatut statut = transfert.statutA(maintenant, regles.fenetreAnnulation());
+        PreconditionVersion.verifierIfMatch(ifMatch, transfert.version(statut));
+        if (statut != TransfertStatut.EN_ATTENTE) {
+            throw new TransfertNonAnnulableException(id, statut);
         }
+
+        transfert.setStatut(TransfertStatut.ANNULEE);
+        transfert.setMisAJourLe(maintenant);
+        transfert.setRaisonAnnulation(raison);
+        compteService.crediter(compteId, transfert.getTotalDebite());
+        return transfert;
     }
 
     private Transfert trouver(UUID id) {
@@ -120,7 +116,7 @@ public class TransfertServiceImpl implements TransfertService {
 
     private void verifierPlafondJournalier(Compte compte, long montant, Instant maintenant) {
         LocalDate aujourdhui = LocalDate.ofInstant(maintenant, clock.getZone());
-        long dejaTransfere = repository.findAllByCompteSource(compte.getId()).stream()
+        long dejaTransfere = repository.findAllByCompteSourceId(compte.getId()).stream()
                 .filter(Transfert::comptePourLePlafond)
                 .filter(t -> LocalDate.ofInstant(t.getCreeLe(), clock.getZone()).equals(aujourdhui))
                 .mapToLong(Transfert::getMontant)

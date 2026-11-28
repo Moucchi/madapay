@@ -1,4 +1,15 @@
 spring:
+  datasource:
+    url: ${POSTGRES_URL}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+  docker:
+    compose:
+      enabled: false
   application:
     name: madapay-RAFIDINJANAHARY_Emmanuel
   jackson:

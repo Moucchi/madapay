@@ -9,17 +9,20 @@ import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.exception.Plafon
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.exception.TransfertNonAnnulableException;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.model.Transfert;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.model.TransfertStatut;
-import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.repository.InMemoryTransfertRepository;
+import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.repository.TransfertRepository;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -34,7 +37,7 @@ class TransfertServiceTests {
     private static final Duration FENETRE = Duration.ofSeconds(60);
 
     private final UUID compteId = UUID.randomUUID();
-    private final InMemoryTransfertRepository repository = new InMemoryTransfertRepository();
+    private final TransfertRepository repository = mock(TransfertRepository.class);
     private final CompteService comptes = mock(CompteService.class);
     private final FraisCalculator frais = mock(FraisCalculator.class);
     private final TransfertService service = new TransfertServiceImpl(
@@ -51,9 +54,16 @@ class TransfertServiceTests {
                         .build()
                 );
 
-        repository.save(transfert(MAINTENANT, TransfertStatut.EN_ATTENTE));
-        repository.save(transfert(MAINTENANT, TransfertStatut.ANNULEE));
-        repository.save(transfert(MAINTENANT.minus(Duration.ofDays(1)), TransfertStatut.REUSSIE));
+        var existants = List.of(transfert(MAINTENANT, TransfertStatut.EN_ATTENTE),
+                transfert(MAINTENANT, TransfertStatut.ANNULEE),
+                transfert(MAINTENANT.minus(Duration.ofDays(1)), TransfertStatut.REUSSIE));
+        when(repository.findAllByCompteSourceId(compteId)).thenReturn(existants);
+        when(repository.save(any(Transfert.class))).thenAnswer(invocation -> {
+            Transfert nouveau = invocation.getArgument(0);
+            when(repository.findAllByCompteSourceId(compteId)).thenReturn(
+                    List.of(existants.get(0), existants.get(1), existants.get(2), nouveau));
+            return nouveau;
+        });
 
         when(frais.calculer(500_000)).thenReturn(7_500L);
 
@@ -64,29 +74,32 @@ class TransfertServiceTests {
                 .isInstanceOf(PlafondDepasseException.class);
         verify(comptes).debiter(eq(compteId), anyLong());
         verify(comptes).debiter(compteId, 507_500);
-        assertThat(repository.findAllByCompteSource(compteId)).hasSize(4);
+        verify(repository).save(accepte);
     }
 
     @Test
     void annuleUnTransfertEnAttenteEtRembourseLeMontantAvecLesFrais() {
-        Transfert transfert = repository.save(transfert(MAINTENANT, TransfertStatut.EN_ATTENTE));
+        Transfert transfert = transfert(MAINTENANT, TransfertStatut.EN_ATTENTE);
+        when(repository.findCompteSourceId(transfert.getId())).thenReturn(Optional.of(compteId));
+        when(repository.findById(transfert.getId())).thenReturn(Optional.of(transfert));
 
         Transfert annule = service.annuler(transfert.getId(), "Erreur de saisie", null);
 
         assertThat(annule.getStatut()).isEqualTo(TransfertStatut.ANNULEE);
         assertThat(annule.getRaisonAnnulation()).isEqualTo("Erreur de saisie");
-        assertThat(repository.findById(transfert.getId())).contains(annule);
         verify(comptes).crediter(compteId, 1_522_500);
     }
 
     @Test
     void refuseUneAnnulationQuandLaFenetreEstExpiree() {
-        Transfert transfert = repository.save(transfert(MAINTENANT.minus(FENETRE), TransfertStatut.EN_ATTENTE));
+        Transfert transfert = transfert(MAINTENANT.minus(FENETRE), TransfertStatut.EN_ATTENTE);
+        when(repository.findCompteSourceId(transfert.getId())).thenReturn(Optional.of(compteId));
+        when(repository.findById(transfert.getId())).thenReturn(Optional.of(transfert));
 
         assertThatThrownBy(() -> service.annuler(transfert.getId(), null, null))
                 .isInstanceOf(TransfertNonAnnulableException.class);
         verify(comptes, never()).crediter(eq(compteId), anyLong());
-        assertThat(repository.findById(transfert.getId())).contains(transfert);
+        assertThat(transfert.getStatut()).isEqualTo(TransfertStatut.EN_ATTENTE);
     }
 
     private TransfertCreationRequest demande(long montant) {

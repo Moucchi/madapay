@@ -3,48 +3,48 @@ package com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.service;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.dto.TransfertCreationRequest;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.exception.IdempotenceConflitException;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.model.Transfert;
+import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.model.CreationTransfert;
+import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.model.TransfertStatut;
+import com.ETU001979.madapay_rafidinjanahary_emmanuel.transfert.repository.CreationTransfertRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Objects;
 
 @Service
 public class CreationTransfertIdempotente {
 
     private final TransfertService transferts;
-    private final ConcurrentHashMap<String, Creation> creations = new ConcurrentHashMap<>();
+    private final CreationTransfertRepository repository;
 
-    public CreationTransfertIdempotente(TransfertService transferts) {
+    public CreationTransfertIdempotente(TransfertService transferts, CreationTransfertRepository repository) {
         this.transferts = transferts;
+        this.repository = repository;
     }
 
+    @Transactional
     public Resultat creer(String cle, TransfertCreationRequest requete) {
-        var corps = Corps.depuis(requete);
-        var nouvelleCreation = new AtomicBoolean();
-        var creation = creations.computeIfAbsent(cle, ignore -> {
-            var transfert = transferts.creer(requete);
-            nouvelleCreation.set(true);
-            return new Creation(corps, transfert.toBuilder().build());
-        });
+        repository.verrouillerCle(cle);
+        var creation = repository.findById(cle);
+        if (creation.isEmpty()) {
+            var nouveau = transferts.creer(requete);
+            repository.save(new CreationTransfert(cle, nouveau));
+            return new Resultat(nouveau, false);
+        }
 
-        if (!creation.corps().equals(corps)) {
+        var transfert = creation.get().getTransfert();
+        if (!transfert.getCompteSourceId().equals(requete.getCompteSourceId())
+                || !transfert.getBeneficiaireId().equals(requete.getBeneficiaireId())
+                || transfert.getMontant() != requete.getMontant()
+                || !Objects.equals(transfert.getMotif(), requete.getMotif())) {
             throw new IdempotenceConflitException();
         }
-        return new Resultat(creation.transfertInitial().toBuilder().build(), !nouvelleCreation.get());
+        var initial = transfert.toBuilder()
+                .statut(TransfertStatut.EN_ATTENTE).misAJourLe(null).raisonAnnulation(null).build();
+        return new Resultat(initial, true);
     }
 
     public record Resultat(Transfert transfert, boolean rejoue) {
     }
 
-    private record Creation(Corps corps, Transfert transfertInitial) {
-    }
-
-    private record Corps(UUID compteSourceId, UUID beneficiaireId, long montant, String motif) {
-
-        private static Corps depuis(TransfertCreationRequest requete) {
-            return new Corps(requete.getCompteSourceId(), requete.getBeneficiaireId(),
-                    requete.getMontant(), requete.getMotif());
-        }
-    }
 }

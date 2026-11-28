@@ -4,6 +4,7 @@ import com.ETU001979.madapay_rafidinjanahary_emmanuel.compte.exception.CompteInt
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.compte.model.Compte;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.compte.repository.CompteRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.UUID;
@@ -19,9 +20,8 @@ public class CompteServiceImpl implements CompteService {
 
     @Override
     public List<Compte> lister(String telephone) {
-        return repository.findAll().stream()
-                .filter(c -> telephone == null || telephone.equals(c.getTelephone()))
-                .toList();
+        return telephone == null ? repository.findAllByOrderByTelephoneAsc()
+                : repository.findByTelephone(telephone).stream().toList();
     }
 
     @Override
@@ -37,18 +37,25 @@ public class CompteServiceImpl implements CompteService {
     }
 
     @Override
-    public void debiter(UUID id, long montant) {
-        Compte compte = lire(id);
-        synchronized (compte) {
-            compte.debiter(montant);
-        }
+    public void verrouiller(UUID id) {
+        lirePourModification(id);
     }
 
     @Override
+    @Transactional
+    public void debiter(UUID id, long montant) {
+        Compte compte = lirePourModification(id);
+        compte.debiter(montant);
+    }
+
+    @Override
+    @Transactional
     public void crediter(UUID id, long montant) {
-        Compte compte = lire(id);
-        synchronized (compte) {
-            compte.crediter(montant);
-        }
+        Compte compte = lirePourModification(id);
+        compte.crediter(montant);
+    }
+
+    private Compte lirePourModification(UUID id) {
+        return repository.findByIdPourModification(id).orElseThrow(() -> new CompteIntrouvableException(id));
     }
 }

@@ -8,8 +8,10 @@ import com.ETU001979.madapay_rafidinjanahary_emmanuel.beneficiaire.repository.Be
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.compte.service.CompteService;
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.shared.validation.PreconditionVersion;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -33,8 +35,9 @@ public class BeneficiaireServiceImpl implements BeneficiaireService {
     }
 
     @Override
-    public synchronized Beneficiaire creer(UUID compteId, BeneficiaireCreationRequest requete) {
-        compteService.verifierExistence(compteId);
+    @Transactional
+    public Beneficiaire creer(UUID compteId, BeneficiaireCreationRequest requete) {
+        compteService.verrouiller(compteId);
         verifierPasDeDoublon(compteId, requete.getTelephone(), null);
 
         return repository.save(Beneficiaire.builder()
@@ -42,26 +45,28 @@ public class BeneficiaireServiceImpl implements BeneficiaireService {
                 .compteId(compteId)
                 .nom(requete.getNom())
                 .telephone(requete.getTelephone())
-                .creeLe(Instant.now())
+                .creeLe(Instant.now().truncatedTo(ChronoUnit.MICROS))
                 .build());
     }
 
     @Override
     public List<Beneficiaire> lister(UUID compteId) {
         compteService.verifierExistence(compteId);
-        return repository.findAllByCompte(compteId);
+        return repository.findAllByCompteIdOrderByCreeLeAscIdAsc(compteId);
     }
 
     @Override
     public Beneficiaire lire(UUID compteId, UUID beneficiaireId) {
         compteService.verifierExistence(compteId);
-        return repository.findById(compteId, beneficiaireId)
+        return repository.findByCompteIdAndId(compteId, beneficiaireId)
                 .orElseThrow(() -> new BeneficiaireIntrouvableException(beneficiaireId));
     }
 
     @Override
-    public synchronized Beneficiaire modifier(UUID compteId, UUID beneficiaireId, Map<String, Object> patch,
+    @Transactional
+    public Beneficiaire modifier(UUID compteId, UUID beneficiaireId, Map<String, Object> patch,
                                              String ifMatch) {
+        compteService.verrouiller(compteId);
         Beneficiaire beneficiaire = lire(compteId, beneficiaireId);
         PreconditionVersion.verifierIfMatch(ifMatch, beneficiaire.version());
         patchValidator.valider(patch);
@@ -79,15 +84,18 @@ public class BeneficiaireServiceImpl implements BeneficiaireService {
     }
 
     @Override
-    public synchronized void supprimer(UUID compteId, UUID beneficiaireId) {
-        compteService.verifierExistence(compteId);
-        if (!repository.delete(compteId, beneficiaireId)) {
+    @Transactional
+    public void supprimer(UUID compteId, UUID beneficiaireId) {
+        compteService.verrouiller(compteId);
+        if (repository.supprimer(compteId, beneficiaireId) == 0) {
             throw new BeneficiaireIntrouvableException(beneficiaireId);
         }
     }
 
     private void verifierPasDeDoublon(UUID compteId, String telephone, UUID idExclu) {
-        if (repository.existsByTelephone(compteId, telephone, idExclu)) {
+        boolean existe = idExclu == null ? repository.existsByCompteIdAndTelephone(compteId, telephone)
+                : repository.existsByCompteIdAndTelephoneAndIdNot(compteId, telephone, idExclu);
+        if (existe) {
             throw new BeneficiaireDoublonException(telephone);
         }
     }

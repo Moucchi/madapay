@@ -45,7 +45,7 @@ public class TransactionService {
                                                     TransactionFiltres filtres, TransactionTri tri) {
         compteService.verifierExistence(compteId);
         Instant maintenant = clock.instant();
-        List<TransactionResponse> transactions = transferts.findAllByCompteSource(compteId).stream()
+        List<TransactionResponse> transactions = transferts.findAllByCompteSourceId(compteId).stream()
                 .flatMap(transfert -> transactionsDuTransfert(transfert, maintenant))
                 .filter(transaction -> filtres.correspond(transaction.statut(),
                         LocalDate.ofInstant(transaction.date(), clock.getZone())))

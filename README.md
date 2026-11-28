@@ -1,15 +1,70 @@
 # MadaPay — ETU001979 — RAFIDINJANAHARY Emmanuel
 ## Stack
-Stack — Java 25 (Eclipse Temurin), Spring Boot 4.2.0, Gradle 9.9.2 et stockage en mémoire.
+Stack — Java 25 (Eclipse Temurin), Spring Boot 4.2.0, Gradle 9.9.2 et PostgreSQL 17 avec Docker Compose.
 ## Démarrage
 
-```sh
-docker build -t madapay_emmanuel_rafidinjanahary:1979 .
-docker run --rm --name madapay_etu_1979 -p 127.0.0.1:8080:8080 madapay_emmanuel_rafidinjanahary:1979
+### 1. Préparer le fichier `.env`
+
+#### Si `.env` est absent
+
+Sous Windows, dans PowerShell :
+
+```powershell
+Copy-Item .env.example .env 
 ```
 
-### Clé de signature JWT (`JWT_SECRET`)
+Linux/MacOS :
+```sh
+cp .env.example .env
+```
+#### Génère une clé JWT à partir de 32 octets aléatoires.
 
-MadaPay utilise `JWT_SECRET` pour signer et vérifier les jetons JWT (HS256), valables une heure. Par défaut, le conteneur génère une clé aléatoire à chaque démarrage. Les jetons émis avant un redémarrage deviennent alors invalides.
+Sous Windows, dans PowerShell :
 
-Pour conserver la même clé entre les démarrages, définissez `JWT_SECRET` dans votre environnement, puis ajoutez `-e JWT_SECRET` à la commande `docker run`, avant le nom de l’image. Choisissez une valeur aléatoire d’au moins 32 octets en UTF-8 et gardez-la hors du dépôt Git.
+```powershell
+$octets = New-Object byte[] 32
+$generateur = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+try {
+    $generateur.GetBytes($octets)
+    [Convert]::ToBase64String($octets)
+} finally {
+    $generateur.Dispose()
+}
+```
+
+Sous macOS ou Linux, avec Docker :
+
+```sh
+docker run --rm --entrypoint sh postgres:17 -c 'head -c 32 /dev/urandom | base64'
+```
+
+Copiez la valeur affichée dans `.env`, après `JWT_SECRET=`.
+Définir une valeur pour `POSTGRES_PASSWORD`.
+
+### 2. Démarrer PostgreSQL et l’API
+
+```sh
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps
+```
+
+### 3. Vérifier le démarrage
+
+Ouvre `http://localhost:8080/comptes` dans ton navigateur. Une réponse
+`401 Unauthorized` est attendue sans jeton JWT et confirme que l’API répond.
+
+Pour voir les logs de démarrage ou vérifier la base avec le client
+`psql` fourni par le conteneur :
+
+```sh
+docker compose logs --tail 80 api postgres
+docker compose exec postgres psql -U madapay -d madapay -c "SELECT count(*) FROM comptes;"
+```
+
+### 5. Arrêter et relancer
+
+```sh
+docker compose stop
+docker compose start
+```

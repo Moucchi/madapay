@@ -13,6 +13,8 @@ public interface CompteService {
 
     void verifierExistence(UUID id);
 
+    void verrouiller(UUID id);
+
     void debiter(UUID id, long montant);
 
     void crediter(UUID id, long montant);

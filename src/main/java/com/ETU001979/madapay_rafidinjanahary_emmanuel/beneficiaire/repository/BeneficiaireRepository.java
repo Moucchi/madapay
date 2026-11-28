@@ -1,20 +1,25 @@
 package com.ETU001979.madapay_rafidinjanahary_emmanuel.beneficiaire.repository;
 
 import com.ETU001979.madapay_rafidinjanahary_emmanuel.beneficiaire.model.Beneficiaire;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface BeneficiaireRepository {
+public interface BeneficiaireRepository extends JpaRepository<Beneficiaire, UUID> {
 
-    List<Beneficiaire> findAllByCompte(UUID compteId);
+    List<Beneficiaire> findAllByCompteIdOrderByCreeLeAscIdAsc(UUID compteId);
 
-    Optional<Beneficiaire> findById(UUID compteId, UUID beneficiaireId);
+    Optional<Beneficiaire> findByCompteIdAndId(UUID compteId, UUID id);
 
-    boolean existsByTelephone(UUID compteId, String telephone, UUID idExclu);
+    boolean existsByCompteIdAndTelephone(UUID compteId, String telephone);
 
-    Beneficiaire save(Beneficiaire beneficiaire);
+    boolean existsByCompteIdAndTelephoneAndIdNot(UUID compteId, String telephone, UUID idExclu);
 
-    boolean delete(UUID compteId, UUID beneficiaireId);
+    @Modifying
+    @Query("delete from Beneficiaire b where b.compteId = :compteId and b.id = :id")
+    int supprimer(UUID compteId, UUID id);
 }
