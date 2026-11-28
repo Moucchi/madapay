@@ -24,6 +24,9 @@ public class SecuriteHttpConfig {
     public SecurityFilterChain securiteApi(HttpSecurity http,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver erreurs) throws Exception {
         var connexion = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/auth/token");
+
+        var test = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/test");
+
         var jetons = new DefaultBearerTokenResolver();
         var roles = new JwtGrantedAuthoritiesConverter();
         roles.setAuthoritiesClaimName("role");
@@ -37,7 +40,7 @@ public class SecuriteHttpConfig {
         return http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(acces -> acces.requestMatchers(connexion).permitAll()
+                .authorizeHttpRequests(acces -> acces.requestMatchers(connexion, test).permitAll()
                         .requestMatchers("/transferts/**").hasAnyRole("CLIENT", "ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(nonAuthentifie)
