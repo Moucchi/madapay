@@ -59,17 +59,17 @@ public class TransfertServiceImpl implements TransfertService {
         if (montant < regles.montantMin()) {
             throw new MontantTropFaibleException(montant, regles.montantMin());
         }
-        long frais = fraisCalculator.calculer(montant);
-        long totalDebite = montant + frais;
-
         synchronized (verrous.computeIfAbsent(compteId, id -> new Object())) {
+            Instant maintenant = clock.instant();
+            verifierPlafondJournalier(compte, montant, maintenant);
+
+            long frais = fraisCalculator.calculer(montant);
+            long totalDebite = montant + frais;
             if (!compte.peutDebiter(totalDebite)) {
                 throw new SoldeInsuffisantException(compte.getSolde(), totalDebite);
             }
-            verifierPlafondJournalier(compte, montant);
 
             compteService.debiter(compteId, totalDebite);
-            Instant maintenant = clock.instant();
             return repository.save(Transfert.builder()
                     .id(UUID.randomUUID())
                     .compteSourceId(compteId)
@@ -118,14 +118,14 @@ public class TransfertServiceImpl implements TransfertService {
         return repository.findById(id).orElseThrow(() -> new TransfertIntrouvableException(id));
     }
 
-    private void verifierPlafondJournalier(Compte compte, long montant) {
-        LocalDate aujourdhui = LocalDate.now(clock);
+    private void verifierPlafondJournalier(Compte compte, long montant, Instant maintenant) {
+        LocalDate aujourdhui = LocalDate.ofInstant(maintenant, clock.getZone());
         long dejaTransfere = repository.findAllByCompteSource(compte.getId()).stream()
                 .filter(Transfert::comptePourLePlafond)
                 .filter(t -> LocalDate.ofInstant(t.getCreeLe(), clock.getZone()).equals(aujourdhui))
                 .mapToLong(Transfert::getMontant)
                 .sum();
-        if (dejaTransfere + montant > compte.getPlafondJournalier()) {
+        if (montant > compte.getPlafondJournalier() - dejaTransfere) {
             throw new PlafondDepasseException(dejaTransfere, montant, compte.getPlafondJournalier());
         }
     }
