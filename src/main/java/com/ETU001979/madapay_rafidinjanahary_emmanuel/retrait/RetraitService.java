@@ -22,8 +22,6 @@ import java.util.UUID;
 @Service
 public class RetraitService {
 
-    private static final Duration VALIDITE_CODE = Duration.ofMinutes(10);
-
     private final RetraitRepository retraits;
     private final CompteService comptes;
     private final DroitsCompte droits;
@@ -31,6 +29,7 @@ public class RetraitService {
     private final FraisCalculator frais;
     private final Clock clock;
     private final long montantMin;
+    private final Duration validiteCode;
 
     public RetraitService(RetraitRepository retraits, CompteService comptes, PlafondJournalier plafond,
                           FraisCalculator frais, Clock clock, MadapayProperties properties, DroitsCompte droits) {
@@ -41,6 +40,7 @@ public class RetraitService {
         this.frais = frais;
         this.clock = clock;
         this.montantMin = properties.transfert().montantMin();
+        this.validiteCode = properties.retrait().validiteCode();
     }
 
     @Transactional
@@ -69,7 +69,7 @@ public class RetraitService {
                 .montant(montant)
                 .frais(frais.calculer(montant))
                 .creeLe(maintenant)
-                .expireLe(maintenant.plus(VALIDITE_CODE))
+                .expireLe(maintenant.plus(validiteCode))
                 .statut(Retrait.Statut.EN_ATTENTE)
                 .build();
         comptes.debiter(compteId, retrait.totalDebite());

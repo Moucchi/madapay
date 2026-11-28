@@ -34,3 +34,5 @@ madapay:
       seuil-sans-frais: 1000
       min: 50
       pourcentage: 1.5
+  retrait:
+    validite-code: 30s

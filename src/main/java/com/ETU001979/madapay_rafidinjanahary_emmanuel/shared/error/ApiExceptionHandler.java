@@ -11,6 +11,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -50,6 +51,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ValidationException.class)
     public ProblemDetail validation(ValidationException e, HttpServletRequest req) {
         return probleme(HttpStatus.BAD_REQUEST, Code.VALIDATION, e.getMessage(), req, e.getErreurs());
+    }
+
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    public ProblemDetail enTeteManquant(MissingRequestHeaderException e, HttpServletRequest req) {
+        String enTete = e.getHeaderName();
+        return validation(ValidationException.surChamp(enTete, "L'en-tête " + enTete + " est obligatoire."), req);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

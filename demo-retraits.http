@@ -1,0 +1,165 @@
+@baseUrl = http://localhost:8080
+@montant = 2000
+
+### 01 — Connexion de Rasoa (CLIENT)
+POST {{baseUrl}}/auth/token
+Content-Type: application/json
+
+{"telephone":"0321111111","code_pin":"1111"}
+
+> {%
+    client.assert(response.status === 200 && response.body.access_token, "Connexion du client impossible");
+    client.global.set("jetonClient", response.body.access_token);
+%}
+
+### 02 — Connexion de l'agent
+POST {{baseUrl}}/auth/token
+Content-Type: application/json
+
+{"telephone":"0384444444","code_pin":"4444"}
+
+> {%
+    client.assert(response.status === 200 && response.body.access_token, "Connexion de l'agent impossible");
+    client.global.set("jetonAgent", response.body.access_token);
+%}
+
+### 03 — Relever le compte et le solde initial de Rasoa
+GET {{baseUrl}}/comptes?telephone=0321111111
+Authorization: Bearer {{jetonClient}}
+
+> {%
+    client.assert(response.status === 200 && response.body.elements.length === 1, "Compte de Rasoa introuvable");
+    const compte = response.body.elements[0];
+    client.global.set("compteId", compte.id);
+    client.global.set("soldeInitial", compte.solde);
+    client.log("Solde initial : " + compte.solde + " Ar");
+%}
+
+### 04 — Créer le premier retrait (201, EN_ATTENTE)
+POST {{baseUrl}}/retraits
+Authorization: Bearer {{jetonClient}}
+Content-Type: application/json
+Idempotency-Key: {{$uuid}}
+
+{"compte_source_id":"{{compteId}}","montant":{{montant}}}
+
+> {%
+    client.assert(response.status === 201 && response.body.statut === "EN_ATTENTE", "Création du premier retrait impossible");
+    client.global.set("retraitId", response.body.id);
+    client.global.set("codeValidation", response.body.code);
+    client.global.set("totalPremierRetrait", response.body.total_debite);
+%}
+
+### 05 — Valider immédiatement le retrait comme agent (200, VALIDE)
+POST {{baseUrl}}/retraits/validations
+Authorization: Bearer {{jetonAgent}}
+Content-Type: application/json
+
+{"code":"{{codeValidation}}"}
+
+> {%
+    client.test("L'agent a validé le premier retrait", function () {
+        client.assert(response.status === 200 && response.body.statut === "VALIDE", "Validation refusée");
+        client.assert(response.body.retrait_id === client.global.get("retraitId"), "Identifiant de retrait inattendu");
+    });
+%}
+
+### 06 — Réutiliser le même code (409, CODE_RETRAIT_DEJA_UTILISE)
+POST {{baseUrl}}/retraits/validations
+Authorization: Bearer {{jetonAgent}}
+Content-Type: application/json
+
+{"code":"{{codeValidation}}"}
+
+> {%
+    client.test("Le code est à usage unique", function () {
+        client.assert(response.status === 409 && response.body.code === "CODE_RETRAIT_DEJA_UTILISE",
+            "Le code doit être refusé comme déjà utilisé");
+    });
+%}
+
+### 07 — Vérifier le débit du premier retrait et relever le solde avant le second
+GET {{baseUrl}}/comptes/{{compteId}}
+Authorization: Bearer {{jetonClient}}
+
+> {%
+    client.assert(response.status === 200, "Solde indisponible");
+    const solde = response.body.solde;
+    client.global.set("soldeAvantExpiration", solde);
+    client.log("Solde avant le second retrait : " + solde + " Ar");
+    client.test("Le premier retrait a été débité une seule fois", function () {
+        const soldeAttendu = Number(client.global.get("soldeInitial")) - Number(client.global.get("totalPremierRetrait"));
+        client.assert(solde === soldeAttendu, "Solde attendu : " + soldeAttendu + " Ar, reçu : " + solde + " Ar");
+    });
+%}
+
+### 08 — Créer un second retrait et laisser le code expirer
+POST {{baseUrl}}/retraits
+Authorization: Bearer {{jetonClient}}
+Content-Type: application/json
+Idempotency-Key: {{$uuid}}
+
+{"compte_source_id":"{{compteId}}","montant":{{montant}}}
+
+> {%
+    client.assert(response.status === 201 && response.body.statut === "EN_ATTENTE", "Création du second retrait impossible");
+    client.global.set("retraitExpirationId", response.body.id);
+    client.global.set("codeExpiration", response.body.code);
+    client.global.set("totalSecondRetrait", response.body.total_debite);
+    const duree = (Date.parse(response.body.expire_le) - Date.parse(response.body.cree_le)) / 1000;
+    client.log("Attendre l'expiration : " + response.body.expire_le);
+    client.test("Le second code est valable 10 secondes", function () {
+        client.assert(duree === 10, "Durée observée : " + duree + " s. Vérifier la configuration de l'API.");
+    });
+%}
+
+### 09 — Vérifier immédiatement le débit du second retrait
+GET {{baseUrl}}/comptes/{{compteId}}
+Authorization: Bearer {{jetonClient}}
+
+> {%
+    client.test("Le montant et les frais du second retrait ont été débités", function () {
+        client.assert(response.status === 200, "Solde indisponible");
+        const attendu = Number(client.global.get("soldeAvantExpiration")) - Number(client.global.get("totalSecondRetrait"));
+        client.assert(response.body.solde === attendu, "Solde attendu avant expiration : " + attendu + " Ar");
+    });
+%}
+
+### 10 — Environ 12 secondes après la création, consulter le retrait (200, EXPIRE)
+GET {{baseUrl}}/retraits/{{retraitExpirationId}}
+Authorization: Bearer {{jetonClient}}
+
+> {%
+    client.test("Le retrait a expiré", function () {
+        client.assert(response.status === 200 && response.body.statut === "EXPIRE",
+            "Attendre le passage de la tâche d'expiration, puis réessayer");
+    });
+%}
+
+### 11 — Vérifier le remboursement automatique avant toute tentative de validation
+GET {{baseUrl}}/comptes/{{compteId}}
+Authorization: Bearer {{jetonClient}}
+
+> {%
+    client.test("Le solde avant le second retrait est rétabli", function () {
+        client.assert(response.status === 200, "Solde indisponible");
+        const attendu = Number(client.global.get("soldeAvantExpiration"));
+        client.log("Solde avant le second retrait : " + attendu + " Ar");
+        client.log("Solde après remboursement : " + response.body.solde + " Ar");
+        client.assert(response.body.solde === attendu, "Le montant et les frais doivent être remboursés");
+    });
+%}
+
+### 12 — Présenter le code expiré comme agent (409, CODE_RETRAIT_EXPIRE)
+POST {{baseUrl}}/retraits/validations
+Authorization: Bearer {{jetonAgent}}
+Content-Type: application/json
+
+{"code":"{{codeExpiration}}"}
+
+> {%
+    client.test("Le code expiré est refusé", function () {
+        client.assert(response.status === 409 && response.body.code === "CODE_RETRAIT_EXPIRE",
+            "Le code doit être refusé comme expiré");
+    });
+%}

@@ -40,7 +40,7 @@ public class RetraitController {
 
     @PostMapping
     public ResponseEntity<RetraitCree> creer(@AuthenticationPrincipal Jwt jeton,
-                                             @RequestHeader(value = IdempotencyKey.EN_TETE, required = false)
+                                             @RequestHeader(value = IdempotencyKey.EN_TETE, required = true)
                                              String cleIdempotence,
                                              @Valid @RequestBody Creation corps) {
         droits.exigerLecture(jeton, corps.getCompteSourceId());

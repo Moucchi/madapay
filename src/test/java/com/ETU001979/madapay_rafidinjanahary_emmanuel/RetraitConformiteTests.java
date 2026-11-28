@@ -3,6 +3,7 @@ package com.ETU001979.madapay_rafidinjanahary_emmanuel;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 
 import java.net.URI;
 import java.net.http.HttpRequest;
@@ -15,6 +16,7 @@ import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@TestPropertySource(properties = "madapay.retrait.validite-code=1m")
 class RetraitConformiteTests extends ConformiteHttp {
 
     @Autowired
@@ -31,7 +33,7 @@ class RetraitConformiteTests extends ConformiteHttp {
         assertThat(retrait.required("frais").longValue()).isEqualTo(50);
         assertThat(solde(compte)).isEqualTo(avant - 2050);
         assertThat(Duration.between(Instant.parse(retrait.required("cree_le").stringValue()),
-                Instant.parse(retrait.required("expire_le").stringValue()))).isEqualTo(Duration.ofMinutes(10));
+                Instant.parse(retrait.required("expire_le").stringValue()))).isEqualTo(Duration.ofMinutes(1));
 
         String code = retrait.required("code").stringValue();
         var agent = validerEnParallele(code, jeton("agent"));

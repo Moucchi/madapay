@@ -444,7 +444,8 @@ paths:
       summary: Créer un retrait
       description: |
         Réservé au CLIENT titulaire du compte source ou à un ADMIN. Débite immédiatement le montant et les frais.
-        Le code de retrait est un UUID à usage unique, valable 10 minutes.
+        Le code de retrait est un UUID à usage unique, valable 10 secondes par défaut.
+        La durée est configurable et l'heure d'expiration est indiquée dans `expire_le`.
         Si le retrait expire sans validation, le montant et les frais sont remboursés automatiquement.
         Pour un même compte, réutiliser la clé avec le même montant rejoue le corps de la
         réponse initiale sans nouveau débit. Le code et sa date d'expiration restent ceux de
@@ -515,7 +516,7 @@ paths:
                 total_debite: 2050
                 statut: EN_ATTENTE
                 cree_le: '2026-11-28T10:00:00Z'
-                expire_le: '2026-11-28T10:10:00Z'
+                expire_le: '2026-11-28T10:00:10Z'
         '400':
           $ref: '#/components/responses/RequeteInvalide'
         '401':
@@ -568,8 +569,8 @@ paths:
                 total_debite: 2050
                 statut: VALIDE
                 cree_le: '2026-11-28T10:00:00Z'
-                expire_le: '2026-11-28T10:10:00Z'
-                valide_le: '2026-11-28T10:01:00Z'
+                expire_le: '2026-11-28T10:00:10Z'
+                valide_le: '2026-11-28T10:00:05Z'
         '401':
           $ref: '#/components/responses/NonAuthentifie'
         '403':

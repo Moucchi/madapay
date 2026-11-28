@@ -29,7 +29,8 @@ class RetraitServiceDroitsTests {
     private final CompteService comptes = mock(CompteService.class);
     private final RetraitService service = new RetraitService(retraits, comptes, mock(PlafondJournalier.class),
             mock(FraisCalculator.class), Clock.systemUTC(),
-            new MadapayProperties(null, null, new MadapayProperties.RegleTransfert(100, Duration.ofMinutes(1), null)),
+            new MadapayProperties(null, null, new MadapayProperties.RegleTransfert(100, Duration.ofMinutes(1), null),
+                    new MadapayProperties.RegleRetrait(Duration.ofSeconds(10))),
             new DroitsCompte());
 
     @AfterEach

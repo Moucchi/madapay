@@ -45,7 +45,7 @@ class TransfertServiceTests {
     private final Clock clock = Clock.fixed(MAINTENANT, ZoneOffset.UTC);
     private final TransfertService service = new TransfertServiceImpl(
             repository, comptes, mock(BeneficiaireService.class), frais,
-            new MadapayProperties(null, null, new MadapayProperties.RegleTransfert(100, FENETRE, null)),
+            new MadapayProperties(null, null, new MadapayProperties.RegleTransfert(100, FENETRE, null), null),
             clock, new PlafondJournalier(repository, mock(RetraitRepository.class), clock));
 
     @Test

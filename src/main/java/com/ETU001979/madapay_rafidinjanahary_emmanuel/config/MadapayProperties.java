@@ -9,7 +9,8 @@ import java.time.Duration;
 public record MadapayProperties(
         String baseType,
         Pagination pagination,
-        RegleTransfert transfert
+        RegleTransfert transfert,
+        RegleRetrait retrait
 ) {
     public record Pagination(int tailleMax, Defaut defaut) {
         public record Defaut(int page, int taille) {
@@ -20,5 +21,8 @@ public record MadapayProperties(
 
         public record Frais(long seuilSansFrais, long min, BigDecimal pourcentage) {
         }
+    }
+
+    public record RegleRetrait(Duration validiteCode) {
     }
 }
